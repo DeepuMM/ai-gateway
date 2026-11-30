@@ -68,9 +68,13 @@ resource "azapi_resource" "content_safety_backend" {
       url         = data.azurerm_cognitive_account.content_safety.endpoint
       protocol    = "http"
       description = "Azure AI Content Safety ${data.azurerm_cognitive_account.content_safety.name}, for the model-content-safety policy fragment"
-      # Same identity as the policies: system-assigned unless apim_identity_client_id names a user-assigned one.
-      credentials = { managedIdentity = merge({ resource = "https://cognitiveservices.azure.com" },
-      var.apim_identity_client_id != "" ? { clientId = var.apim_identity_client_id } : {}) }
+      # Same identity as the policies: clientId of a user-assigned identity, or null for the system-assigned one.
+      # Always set (null, not left out): azapi ignores properties missing from the body, so leaving clientId out
+      # would keep a user-assigned identity after switching back.
+      credentials = { managedIdentity = {
+        resource = "https://cognitiveservices.azure.com"
+        clientId = var.apim_identity_client_id != "" ? var.apim_identity_client_id : null
+      } }
     }
   }
 
