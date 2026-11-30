@@ -183,8 +183,8 @@ run "apim_identity_system_assigned_by_default" {
     error_message = "Without APIM_IDENTITY_CLIENT_ID, APIM should use its system-assigned identity (named value 'systemAssigned', which APIM accepts as client-id)."
   }
   assert {
-    condition     = !can(azapi_resource.content_safety_backend.body.properties.credentials.managedIdentity.clientId)
-    error_message = "Without APIM_IDENTITY_CLIENT_ID, the content-safety backend should use the system-assigned identity (no clientId)."
+    condition     = azapi_resource.content_safety_backend.body.properties.credentials.managedIdentity.clientId == null
+    error_message = "Without APIM_IDENTITY_CLIENT_ID, the content-safety backend should use the system-assigned identity (clientId null, set explicitly)."
   }
   assert {
     condition = alltrue([for f in ["model-api-route", "project-inbound"] :
