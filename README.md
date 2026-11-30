@@ -48,7 +48,7 @@ shared policy, or the environment's models), so a stage is a single box, not a m
 
 | Pipeline | What it does | Terraform state |
 |---|---|---|
-| `gateway-policy-deployment`: the shared gateway policy | the **policy fragments** in `gateway/policy-fragments/` (kill switches, limits, routing, identity checks, content safety) that every project's agent, model and tool API includes; the **global kill switch** `ks-gateway-all` (created `active` once); the named value `gateway-tenant-id`; the **Content Safety backend** `content-safety` (managed identity); the gateway's Application Insights logger. A change reaches every project of the environment at once, with no project redeployed. Smoke test: every fragment is on the gateway, the global kill switch state, the model registry | `ai-gateway-policies-<env>.tfstate` |
+| `gateway-policy-deployment`: the shared gateway policy | the **policy fragments** in `gateway/policy-fragments/` (kill switches, limits, routing, identity checks, content safety) that every project's agent, model and tool API includes; the **global kill switch** `ks-gateway-all` (created `active` once); the named values `gateway-tenant-id` and `apim-identity-client-id` (which identity APIM calls with: `system`, or a user-assigned client ID); the **Content Safety backend** `content-safety` (managed identity); the gateway's Application Insights logger. A change reaches every project of the environment at once, with no project redeployed. Smoke test: every fragment is on the gateway, the global kill switch state, the model registry | `ai-gateway-policies-<env>.tfstate` |
 | `model-platform-deployment`: host the models | for each model of the environment's hosting accounts (`gateway/foundry-accounts/<account>/` with `environment: <env>`): the deployment (version, SKU, capacity) with its **guardrail**, an APIM **backend**, a **registry entry** `model-meta-<model>`, a **kill switch** `ks-model-<model>` (created `active` once), the `platform-models` product and its **catalog page** (API *Model catalog*: every model and its model card). Smoke test (deployment healthy, backend registered, kill switch set), then the Developer Portal. **It creates no API anyone can call:** each project gets its own model API, `models/<project>`, from use-case onboarding in the project repository | `ai-gateway-models-<env>.tfstate` |
 
 **When a run stops, nothing has changed yet** if it stops in a plan: a fragment file doesn't start with `<fragment>`,
@@ -97,6 +97,7 @@ as **variables** (not secrets); the jobs pass them to Terraform (`TF_VAR_*`) and
 | `CONTENT_SAFETY_ACCOUNT`, `CONTENT_SAFETY_RESOURCE_GROUP` | Azure AI Content Safety for the prompt checks (required) | `cs-tst-3471ad` |
 | `APP_INSIGHTS_NAME`, `APP_INSIGHTS_RESOURCE_GROUP` | gateway telemetry and token metrics (optional) | `aiazrgtstmodelnpr013471ad` |
 | `PORTAL_ANONYMOUS` | products visible in the portal without sign-in | `false` |
+| `APIM_IDENTITY_CLIENT_ID` | optional: client ID of a **user-assigned** identity attached to APIM, which APIM then uses for its calls (Foundry models and agents, Content Safety, tool backends), named value `apim-identity-client-id`. Empty: APIM's **system-assigned** identity (named value `system`). Removing it switches back | empty (dev: `id-apim-agents-3471ad` is created and attached, not switched on yet) |
 | `AGENTS_APP_ID` | client ID of the agent app (`scripts/setup_agents_app.py`): audience of agent callers' tokens, named value `agents-app-id`. Also set in the project repository's `agent-<env>` | `AI Gateway Agents (dev)` |
 | `TF_STATE_RESOURCE_GROUP`, `TF_STATE_STORAGE_ACCOUNT`, `TF_STATE_CONTAINER` | Terraform state | `stscbxtf3471ad5a` / `tfstate` |
 
@@ -114,9 +115,40 @@ folders under `gateway/foundry-accounts/` (`account.yaml`). The project reposito
 | | **Storage Blob Data Contributor** | the Terraform state container | state |
 | | Federated credential | the identity, trusting `repo:<owner>@<id>/ai-gateway@<id>:environment:model-<env>` | GitHub OIDC sign-in |
 | | Role `agents.all` | the agent app (Entra) | the agent pipeline's smoke tests call every agent (`scripts/setup_agents_app.py`); no Entra rights |
-| APIM managed identity (runtime) | **Foundry User** | each hosting account and the agent account | call the models and the agents |
+| APIM managed identity (runtime): system-assigned, or the user-assigned one in `APIM_IDENTITY_CLIENT_ID` | **Foundry User** | each hosting account and the agent account | call the models and the agents |
+| | **Foundry Agent User Identity Impersonation** (custom) | the agent account | pass the caller's identity to hosted agents |
 | | **Cognitive Services User** | the Content Safety account | prompt checks |
 | Platform engineer (platform stack) | Owner, or Contributor + Role Based Access Control Administrator | the platform resource group | create resources and role assignments |
+
+### APIM's identity: system-assigned or user-assigned
+
+APIM calls the models, the agents, Content Safety and tool backends with a managed identity. Which one is a choice
+per environment; the default is unchanged:
+
+| GitHub variable `APIM_IDENTITY_CLIENT_ID` (`model-<env>`) | Named value `apim-identity-client-id` | APIM calls with |
+|---|---|---|
+| not set (default) | `system` | its **system-assigned** identity |
+| a client ID | that client ID | that **user-assigned** identity (`client-id` on `authentication-managed-identity`; `clientId` on the `content-safety` backend) |
+
+The choice is read by the fragments `model-api-route` (model calls) and `project-inbound` (agent calls), the
+`content-safety` backend, and the tool policies of the project repository (`backend.auth: managed_identity`).
+
+A user-assigned identity keeps its roles when APIM is recreated, and its roles can be granted before APIM exists.
+To switch an environment (the system-assigned identity stays attached, so switching back is always possible):
+
+1. A subscription Owner creates the identity, attaches it to APIM next to the system-assigned one and grants it the
+   same roles as the table above: `gateway/test-setup/4-apim-user-assigned-identity.sh` (dev; copy and adjust the
+   names for another environment).
+2. Set `APIM_IDENTITY_CLIENT_ID` in the environment `model-<env>` to the identity's client ID.
+3. Run `gateway-policy-deployment` for the environment; then check model calls (use-case onboarding), agent calls
+   (agent deploy) and content safety.
+4. Tool owners whose backend takes APIM's identity grant their backend's role to the user-assigned identity too.
+
+To switch back: delete the variable and run `gateway-policy-deployment` again.
+
+Dev: `id-apim-agents-3471ad` (client ID `9ddd09f7-a90f-42f0-bd14-89792a618657`) is created, attached to
+`apim-agents-3471ad` and holds the roles; `APIM_IDENTITY_CLIENT_ID` isn't set yet, so dev still uses the
+system-assigned identity.
 
 Step-by-step flows, triggers and validation of both jobs: [gateway/README.md](gateway/README.md).
 

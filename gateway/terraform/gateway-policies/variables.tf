@@ -65,3 +65,14 @@ variable "app_insights_resource_group" {
   type        = string
   default     = ""
 }
+
+variable "apim_identity_client_id" {
+  description = "Which managed identity APIM uses to call Foundry, Content Safety and tool backends: empty = its system-assigned identity (default); a client ID = that user-assigned identity, which must be attached to APIM and hold the same roles. GitHub variable APIM_IDENTITY_CLIENT_ID."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.apim_identity_client_id == "" || can(regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", var.apim_identity_client_id))
+    error_message = "apim_identity_client_id: empty (system-assigned identity) or the client ID (a GUID) of a user-assigned identity attached to APIM."
+  }
+}

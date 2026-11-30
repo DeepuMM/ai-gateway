@@ -24,6 +24,19 @@ resource "azurerm_api_management_named_value" "agents_app_id" {
   tags                = ["policy-fragments"]
 }
 
+# Which managed identity APIM uses for its own calls (Foundry, Content Safety, tool backends): "system" = its
+# system-assigned identity; otherwise the client ID of a user-assigned identity attached to APIM. Read by the
+# fragments model-api-route and project-inbound, and by the tool policies (agent-deployment tool-deploy).
+resource "azurerm_api_management_named_value" "apim_identity" {
+  name                = "apim-identity-client-id"
+  display_name        = "apim-identity-client-id"
+  api_management_name = data.azurerm_api_management.this.name
+  resource_group_name = data.azurerm_api_management.this.resource_group_name
+  value               = local.apim_identity_client_id
+  secret              = false
+  tags                = ["policy-fragments"]
+}
+
 # Global kill switch, checked by agent-guardrails and model-api-route: anything other than "active" stops every
 # agent and model API on this gateway. Created "active"; after that the value belongs to operations (APIM > Named
 # values), so an apply never re-activates a suspended gateway.
@@ -55,7 +68,9 @@ resource "azapi_resource" "content_safety_backend" {
       url         = data.azurerm_cognitive_account.content_safety.endpoint
       protocol    = "http"
       description = "Azure AI Content Safety ${data.azurerm_cognitive_account.content_safety.name}, for the model-content-safety policy fragment"
-      credentials = { managedIdentity = { resource = "https://cognitiveservices.azure.com" } }
+      # Same identity as the policies: system-assigned unless apim_identity_client_id names a user-assigned one.
+      credentials = { managedIdentity = merge({ resource = "https://cognitiveservices.azure.com" },
+      var.apim_identity_client_id != "" ? { clientId = var.apim_identity_client_id } : {}) }
     }
   }
 
@@ -84,5 +99,5 @@ resource "azurerm_api_management_policy_fragment" "shared" {
 
   # Fragments reference named values ({{...}}): APIM refuses to save one whose named value doesn't exist yet.
   # Fragments also reference backends (llm-content-safety backend-id): APIM refuses a fragment whose backend is missing.
-  depends_on = [azurerm_api_management_named_value.tenant_id, azurerm_api_management_named_value.agents_app_id, azurerm_api_management_named_value.kill_switch_all, azapi_resource.content_safety_backend]
+  depends_on = [azurerm_api_management_named_value.tenant_id, azurerm_api_management_named_value.agents_app_id, azurerm_api_management_named_value.kill_switch_all, azurerm_api_management_named_value.apim_identity, azapi_resource.content_safety_backend]
 }

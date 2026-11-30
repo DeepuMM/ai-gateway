@@ -72,6 +72,14 @@
   <set-backend-service backend-id="@(context.Variables.GetValueOrDefault&lt;string&gt;(&quot;model-backend&quot;))" />
   <rewrite-uri template="@(&quot;/deployments/&quot; + context.Variables.GetValueOrDefault&lt;string&gt;(&quot;model-deployment&quot;) + &quot;/chat/completions&quot;)" copy-unmatched-params="true" />
 
-  <!-- Replace the project's token with APIM's own identity for the hosting account. -->
-  <authentication-managed-identity resource="https://cognitiveservices.azure.com" />
+  <!-- Replace the project's token with APIM's own identity for the hosting account: its system-assigned identity,
+       or the user-assigned one named by apim-identity-client-id (anything other than "system"). -->
+  <choose>
+    <when condition="@(&quot;{{apim-identity-client-id}}&quot; != &quot;system&quot;)">
+      <authentication-managed-identity resource="https://cognitiveservices.azure.com" client-id="{{apim-identity-client-id}}" />
+    </when>
+    <otherwise>
+      <authentication-managed-identity resource="https://cognitiveservices.azure.com" />
+    </otherwise>
+  </choose>
 </fragment>
