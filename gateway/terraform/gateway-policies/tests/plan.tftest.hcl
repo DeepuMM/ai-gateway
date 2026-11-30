@@ -174,3 +174,49 @@ run "gateway_telemetry_when_configured" {
     error_message = "Gateway telemetry must not log prompts or answers (bodies)."
   }
 }
+
+run "apim_identity_system_assigned_by_default" {
+  command = plan
+
+  assert {
+    condition     = azurerm_api_management_named_value.apim_identity.value == "system"
+    error_message = "Without APIM_IDENTITY_CLIENT_ID, APIM should use its system-assigned identity (named value 'system')."
+  }
+  assert {
+    condition     = !can(azapi_resource.content_safety_backend.body.properties.credentials.managedIdentity.clientId)
+    error_message = "Without APIM_IDENTITY_CLIENT_ID, the content-safety backend should use the system-assigned identity (no clientId)."
+  }
+  assert {
+    condition = alltrue([for f in ["model-api-route", "project-inbound"] :
+      strcontains(azurerm_api_management_policy_fragment.shared[f].value, "client-id=\"{{apim-identity-client-id}}\"") &&
+    strcontains(azurerm_api_management_policy_fragment.shared[f].value, "&quot;{{apim-identity-client-id}}&quot; != &quot;system&quot;")])
+    error_message = "model-api-route and project-inbound should choose APIM's identity from the named value apim-identity-client-id."
+  }
+}
+
+run "apim_identity_user_assigned" {
+  command = plan
+
+  variables {
+    apim_identity_client_id = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+  }
+
+  assert {
+    condition     = azurerm_api_management_named_value.apim_identity.value == "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+    error_message = "The named value should hold the user-assigned identity's client ID."
+  }
+  assert {
+    condition     = azapi_resource.content_safety_backend.body.properties.credentials.managedIdentity.clientId == "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+    error_message = "The content-safety backend should use the user-assigned identity."
+  }
+}
+
+run "apim_identity_must_be_a_client_id" {
+  command = plan
+
+  variables {
+    apim_identity_client_id = "id-apim-gateway"
+  }
+
+  expect_failures = [var.apim_identity_client_id]
+}

@@ -258,7 +258,7 @@ Projects, onboarding, tools and agents: the project repository's workflows.
 | | API Management Service Contributor | the APIM instance |
 | | Contributor or Foundry Project Manager (projects, connections), Foundry User (agents, evaluations): used by the project repository | the agent Foundry account / its resource group |
 | | Storage Blob Data Contributor | the Terraform state container |
-| APIM managed identity | Foundry User (call the deployments) | each hosting account |
+| APIM managed identity: system-assigned by default, or the user-assigned one named by `APIM_IDENTITY_CLIENT_ID` (`test-setup/4-apim-user-assigned-identity.sh` grants it the same roles) | Foundry User (call the deployments) | each hosting account |
 | | Cognitive Services User (prompt checks) | the Azure AI Content Safety account (`CONTENT_SAFETY_ACCOUNT`) |
 | Foundry project managed identity | none on the hosting accounts | it only calls APIM |
 

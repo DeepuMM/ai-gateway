@@ -13,6 +13,9 @@ locals {
     }
   }
 
+  # APIM's identity for its own calls: "system" (system-assigned) unless a user-assigned client ID is given.
+  apim_identity_client_id = var.apim_identity_client_id != "" ? var.apim_identity_client_id : "system"
+
   # Azure AI Content Safety account the model-content-safety fragment calls (required in every environment file).
   content_safety_set = can(local.env.gateway.content_safety.account_name) && can(local.env.gateway.content_safety.resource_group)
   content_safety     = local.content_safety_set ? local.env.gateway.content_safety : { account_name = "not-set", resource_group = "not-set" }
