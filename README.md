@@ -97,7 +97,7 @@ as **variables** (not secrets); the jobs pass them to Terraform (`TF_VAR_*`) and
 | `CONTENT_SAFETY_ACCOUNT`, `CONTENT_SAFETY_RESOURCE_GROUP` | Azure AI Content Safety for the prompt checks (required) | `cs-tst-3471ad` |
 | `APP_INSIGHTS_NAME`, `APP_INSIGHTS_RESOURCE_GROUP` | gateway telemetry and token metrics (optional) | `aiazrgtstmodelnpr013471ad` |
 | `PORTAL_ANONYMOUS` | products visible in the portal without sign-in | `false` |
-| `APIM_IDENTITY_CLIENT_ID` | optional: client ID of a **user-assigned** identity attached to APIM, which APIM then uses for its calls (Foundry models and agents, Content Safety, tool backends), named value `apim-identity-client-id`. Empty: APIM's **system-assigned** identity (named value `system`). Removing it switches back | empty (dev: `id-apim-agents-3471ad` once switched) |
+| `APIM_IDENTITY_CLIENT_ID` | optional: client ID of a **user-assigned** identity attached to APIM, which APIM then uses for its calls (Foundry models and agents, Content Safety, tool backends), named value `apim-identity-client-id`. Empty: APIM's **system-assigned** identity (named value `system`). Removing it switches back | empty (dev: `id-apim-agents-3471ad` is created and attached, not switched on yet) |
 | `AGENTS_APP_ID` | client ID of the agent app (`scripts/setup_agents_app.py`): audience of agent callers' tokens, named value `agents-app-id`. Also set in the project repository's `agent-<env>` | `AI Gateway Agents (dev)` |
 | `TF_STATE_RESOURCE_GROUP`, `TF_STATE_STORAGE_ACCOUNT`, `TF_STATE_CONTAINER` | Terraform state | `stscbxtf3471ad5a` / `tfstate` |
 
@@ -119,6 +119,36 @@ folders under `gateway/foundry-accounts/` (`account.yaml`). The project reposito
 | | **Foundry Agent User Identity Impersonation** (custom) | the agent account | pass the caller's identity to hosted agents |
 | | **Cognitive Services User** | the Content Safety account | prompt checks |
 | Platform engineer (platform stack) | Owner, or Contributor + Role Based Access Control Administrator | the platform resource group | create resources and role assignments |
+
+### APIM's identity: system-assigned or user-assigned
+
+APIM calls the models, the agents, Content Safety and tool backends with a managed identity. Which one is a choice
+per environment; the default is unchanged:
+
+| GitHub variable `APIM_IDENTITY_CLIENT_ID` (`model-<env>`) | Named value `apim-identity-client-id` | APIM calls with |
+|---|---|---|
+| not set (default) | `system` | its **system-assigned** identity |
+| a client ID | that client ID | that **user-assigned** identity (`client-id` on `authentication-managed-identity`; `clientId` on the `content-safety` backend) |
+
+The choice is read by the fragments `model-api-route` (model calls) and `project-inbound` (agent calls), the
+`content-safety` backend, and the tool policies of the project repository (`backend.auth: managed_identity`).
+
+A user-assigned identity keeps its roles when APIM is recreated, and its roles can be granted before APIM exists.
+To switch an environment (the system-assigned identity stays attached, so switching back is always possible):
+
+1. A subscription Owner creates the identity, attaches it to APIM next to the system-assigned one and grants it the
+   same roles as the table above: `gateway/test-setup/4-apim-user-assigned-identity.sh` (dev; copy and adjust the
+   names for another environment).
+2. Set `APIM_IDENTITY_CLIENT_ID` in the environment `model-<env>` to the identity's client ID.
+3. Run `gateway-policy-deployment` for the environment; then check model calls (use-case onboarding), agent calls
+   (agent deploy) and content safety.
+4. Tool owners whose backend takes APIM's identity grant their backend's role to the user-assigned identity too.
+
+To switch back: delete the variable and run `gateway-policy-deployment` again.
+
+Dev: `id-apim-agents-3471ad` (client ID `9ddd09f7-a90f-42f0-bd14-89792a618657`) is created, attached to
+`apim-agents-3471ad` and holds the roles; `APIM_IDENTITY_CLIENT_ID` isn't set yet, so dev still uses the
+system-assigned identity.
 
 Step-by-step flows, triggers and validation of both jobs: [gateway/README.md](gateway/README.md).
 
