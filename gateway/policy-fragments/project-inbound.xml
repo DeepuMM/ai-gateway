@@ -24,7 +24,7 @@
   <!-- The Foundry path is set per call by agent-route (the caller's own Foundry path; transparent gateway). -->
   <!-- Who Foundry sees: APIM's managed identity (the caller sent a gateway token), or the caller's own
        Foundry token when agent-caller forwards it (the caller sent a Foundry token: Foundry checks the caller's role). A subscription key is never passed on.
-       APIM's identity is its system-assigned one, or the user-assigned one named by apim-identity-client-id (anything other than "system"). -->
+       APIM's identity is its system-assigned one, or the user-assigned one named by apim-identity-client-id ("systemAssigned" or a client ID). -->
   <set-header name="Ocp-Apim-Subscription-Key" exists-action="delete" />
   <choose>
     <when condition="@(!string.IsNullOrEmpty(context.Variables.GetValueOrDefault&lt;string&gt;(&quot;foundry-token&quot;, &quot;&quot;)))">
@@ -32,11 +32,8 @@
         <value>@(context.Variables.GetValueOrDefault&lt;string&gt;("foundry-token"))</value>
       </set-header>
     </when>
-    <when condition="@(&quot;{{apim-identity-client-id}}&quot; != &quot;system&quot;)">
-      <authentication-managed-identity resource="https://ai.azure.com" client-id="{{apim-identity-client-id}}" />
-    </when>
     <otherwise>
-      <authentication-managed-identity resource="https://ai.azure.com" />
+      <authentication-managed-identity resource="https://ai.azure.com" client-id="{{apim-identity-client-id}}" />
     </otherwise>
   </choose>
 </fragment>

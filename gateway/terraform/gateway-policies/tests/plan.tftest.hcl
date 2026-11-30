@@ -98,7 +98,7 @@ run "deploys_shared_policy_fragments" {
     error_message = "agent-caller should accept the tokens the agent's access list allows (one, in Authorization): agent app token with the role (gateway) or the caller's Foundry token (foundry); and drop caller-supplied identity headers."
   }
   assert {
-    condition     = strcontains(azurerm_api_management_policy_fragment.shared["project-inbound"].value, "foundry-token") && strcontains(azurerm_api_management_policy_fragment.shared["project-inbound"].value, "<authentication-managed-identity resource=\"https://ai.azure.com\" />")
+    condition     = strcontains(azurerm_api_management_policy_fragment.shared["project-inbound"].value, "foundry-token") && strcontains(azurerm_api_management_policy_fragment.shared["project-inbound"].value, "<authentication-managed-identity resource=\"https://ai.azure.com\" client-id=\"{{apim-identity-client-id}}\" />")
     error_message = "project-inbound should send the caller's Foundry token when agent-caller forwards one, else APIM's managed identity."
   }
   assert {
@@ -179,8 +179,8 @@ run "apim_identity_system_assigned_by_default" {
   command = plan
 
   assert {
-    condition     = azurerm_api_management_named_value.apim_identity.value == "system"
-    error_message = "Without APIM_IDENTITY_CLIENT_ID, APIM should use its system-assigned identity (named value 'system')."
+    condition     = azurerm_api_management_named_value.apim_identity.value == "systemAssigned"
+    error_message = "Without APIM_IDENTITY_CLIENT_ID, APIM should use its system-assigned identity (named value 'systemAssigned', which APIM accepts as client-id)."
   }
   assert {
     condition     = !can(azapi_resource.content_safety_backend.body.properties.credentials.managedIdentity.clientId)
@@ -189,8 +189,8 @@ run "apim_identity_system_assigned_by_default" {
   assert {
     condition = alltrue([for f in ["model-api-route", "project-inbound"] :
       strcontains(azurerm_api_management_policy_fragment.shared[f].value, "client-id=\"{{apim-identity-client-id}}\"") &&
-    strcontains(azurerm_api_management_policy_fragment.shared[f].value, "&quot;{{apim-identity-client-id}}&quot; != &quot;system&quot;")])
-    error_message = "model-api-route and project-inbound should choose APIM's identity from the named value apim-identity-client-id."
+    length(regexall("<authentication-managed-identity [^>]*/>", azurerm_api_management_policy_fragment.shared[f].value)) == length(regexall("<authentication-managed-identity [^>]*client-id=\"\\{\\{apim-identity-client-id\\}\\}\"[^>]*/>", azurerm_api_management_policy_fragment.shared[f].value))])
+    error_message = "model-api-route and project-inbound should always take APIM's identity from the named value apim-identity-client-id."
   }
 }
 

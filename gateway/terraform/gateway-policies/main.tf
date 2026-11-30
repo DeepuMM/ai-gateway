@@ -24,7 +24,7 @@ resource "azurerm_api_management_named_value" "agents_app_id" {
   tags                = ["policy-fragments"]
 }
 
-# Which managed identity APIM uses for its own calls (Foundry, Content Safety, tool backends): "system" = its
+# Which managed identity APIM uses for its own calls (Foundry, Content Safety, tool backends): "systemAssigned" = its
 # system-assigned identity; otherwise the client ID of a user-assigned identity attached to APIM. Read by the
 # fragments model-api-route and project-inbound, and by the tool policies (agent-deployment tool-deploy).
 resource "azurerm_api_management_named_value" "apim_identity" {

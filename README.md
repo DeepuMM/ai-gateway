@@ -48,7 +48,7 @@ shared policy, or the environment's models), so a stage is a single box, not a m
 
 | Pipeline | What it does | Terraform state |
 |---|---|---|
-| `gateway-policy-deployment`: the shared gateway policy | the **policy fragments** in `gateway/policy-fragments/` (kill switches, limits, routing, identity checks, content safety) that every project's agent, model and tool API includes; the **global kill switch** `ks-gateway-all` (created `active` once); the named values `gateway-tenant-id` and `apim-identity-client-id` (which identity APIM calls with: `system`, or a user-assigned client ID); the **Content Safety backend** `content-safety` (managed identity); the gateway's Application Insights logger. A change reaches every project of the environment at once, with no project redeployed. Smoke test: every fragment is on the gateway, the global kill switch state, the model registry | `ai-gateway-policies-<env>.tfstate` |
+| `gateway-policy-deployment`: the shared gateway policy | the **policy fragments** in `gateway/policy-fragments/` (kill switches, limits, routing, identity checks, content safety) that every project's agent, model and tool API includes; the **global kill switch** `ks-gateway-all` (created `active` once); the named values `gateway-tenant-id` and `apim-identity-client-id` (which identity APIM calls with: `systemAssigned`, or a user-assigned client ID); the **Content Safety backend** `content-safety` (managed identity); the gateway's Application Insights logger. A change reaches every project of the environment at once, with no project redeployed. Smoke test: every fragment is on the gateway, the global kill switch state, the model registry | `ai-gateway-policies-<env>.tfstate` |
 | `model-platform-deployment`: host the models | for each model of the environment's hosting accounts (`gateway/foundry-accounts/<account>/` with `environment: <env>`): the deployment (version, SKU, capacity) with its **guardrail**, an APIM **backend**, a **registry entry** `model-meta-<model>`, a **kill switch** `ks-model-<model>` (created `active` once), the `platform-models` product and its **catalog page** (API *Model catalog*: every model and its model card). Smoke test (deployment healthy, backend registered, kill switch set), then the Developer Portal. **It creates no API anyone can call:** each project gets its own model API, `models/<project>`, from use-case onboarding in the project repository | `ai-gateway-models-<env>.tfstate` |
 
 **When a run stops, nothing has changed yet** if it stops in a plan: a fragment file doesn't start with `<fragment>`,
@@ -97,7 +97,7 @@ as **variables** (not secrets); the jobs pass them to Terraform (`TF_VAR_*`) and
 | `CONTENT_SAFETY_ACCOUNT`, `CONTENT_SAFETY_RESOURCE_GROUP` | Azure AI Content Safety for the prompt checks (required) | `cs-tst-3471ad` |
 | `APP_INSIGHTS_NAME`, `APP_INSIGHTS_RESOURCE_GROUP` | gateway telemetry and token metrics (optional) | `aiazrgtstmodelnpr013471ad` |
 | `PORTAL_ANONYMOUS` | products visible in the portal without sign-in | `false` |
-| `APIM_IDENTITY_CLIENT_ID` | optional: client ID of a **user-assigned** identity attached to APIM, which APIM then uses for its calls (Foundry models and agents, Content Safety, tool backends), named value `apim-identity-client-id`. Empty: APIM's **system-assigned** identity (named value `system`). Removing it switches back | empty (dev: `id-apim-agents-3471ad` is created and attached, not switched on yet) |
+| `APIM_IDENTITY_CLIENT_ID` | optional: client ID of a **user-assigned** identity attached to APIM, which APIM then uses for its calls (Foundry models and agents, Content Safety, tool backends), named value `apim-identity-client-id`. Empty: APIM's **system-assigned** identity (named value `systemAssigned`). Removing it switches back | empty (dev: `id-apim-agents-3471ad` is created and attached, not switched on yet) |
 | `AGENTS_APP_ID` | client ID of the agent app (`scripts/setup_agents_app.py`): audience of agent callers' tokens, named value `agents-app-id`. Also set in the project repository's `agent-<env>` | `AI Gateway Agents (dev)` |
 | `TF_STATE_RESOURCE_GROUP`, `TF_STATE_STORAGE_ACCOUNT`, `TF_STATE_CONTAINER` | Terraform state | `stscbxtf3471ad5a` / `tfstate` |
 
@@ -127,10 +127,11 @@ per environment; the default is unchanged:
 
 | GitHub variable `APIM_IDENTITY_CLIENT_ID` (`model-<env>`) | Named value `apim-identity-client-id` | APIM calls with |
 |---|---|---|
-| not set (default) | `system` | its **system-assigned** identity |
-| a client ID | that client ID | that **user-assigned** identity (`client-id` on `authentication-managed-identity`; `clientId` on the `content-safety` backend) |
+| not set (default) | `systemAssigned` | its **system-assigned** identity |
+| a client ID | that client ID | that **user-assigned** identity (`clientId` on the `content-safety` backend too) |
 
-The choice is read by the fragments `model-api-route` (model calls) and `project-inbound` (agent calls), the
+Every `authentication-managed-identity` passes the named value as `client-id` (APIM accepts `systemAssigned` or a
+GUID there). The choice is read by the fragments `model-api-route` (model calls) and `project-inbound` (agent calls), the
 `content-safety` backend, and the tool policies of the project repository (`backend.auth: managed_identity`).
 
 A user-assigned identity keeps its roles when APIM is recreated, and its roles can be granted before APIM exists.
