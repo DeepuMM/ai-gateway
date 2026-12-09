@@ -43,7 +43,7 @@ variable "models_product" {
 }
 
 variable "content_safety_account" {
-  description = "Azure AI Content Safety account the gateway checks prompts with. GitHub variable CONTENT_SAFETY_ACCOUNT."
+  description = "Account the gateway checks prompts with: an Azure AI Content Safety account or a Foundry resource (kind AIServices). GitHub variable CONTENT_SAFETY_ACCOUNT."
   type        = string
   default     = ""
 }
@@ -55,7 +55,7 @@ variable "content_safety_resource_group" {
 }
 
 variable "language_account" {
-  description = "Azure AI Language account (kind TextAnalytics) for the agent-pii fragment's PII detection (optional: without it, agents can use regex patterns only). GitHub variable LANGUAGE_ACCOUNT."
+  description = "Account for the agent-pii fragment's PII detection: an Azure AI Language account (kind TextAnalytics) or a Foundry resource (kind AIServices) (optional: without it, agents can use regex patterns only). GitHub variable LANGUAGE_ACCOUNT."
   type        = string
   default     = ""
 }

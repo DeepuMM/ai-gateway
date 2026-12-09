@@ -94,8 +94,8 @@ as **variables** (not secrets); the jobs pass them to Terraform (`TF_VAR_*`) and
 | `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` | pipeline sign-in; the tenant is also `gateway-tenant-id` | `id-promptops-pipeline`, `scbx-testing` |
 | `APIM_SUBSCRIPTION_ID`, `APIM_RESOURCE_GROUP`, `APIM_NAME` | the gateway (URL `https://<APIM_NAME>.azure-api.net`) | `apim-agents-3471ad` |
 | `MODELS_PRODUCT` | the model catalog product | `platform-models` |
-| `CONTENT_SAFETY_ACCOUNT`, `CONTENT_SAFETY_RESOURCE_GROUP` | Azure AI Content Safety for the prompt checks (required) | `cs-tst-3471ad` |
-| `LANGUAGE_ACCOUNT`, `LANGUAGE_RESOURCE_GROUP` | Azure AI Language for the agents' PII check (optional; fragment `agent-pii`, named value `pii-language-endpoint`, `none` without it: agents can then use regex patterns only). Southeast Asia, so checked text stays in the region (`gateway/test-setup/5-language-pii.sh`) | `lang-dev-3471ad` |
+| `CONTENT_SAFETY_ACCOUNT`, `CONTENT_SAFETY_RESOURCE_GROUP` | the account for the prompt checks (required): an Azure AI Content Safety account or a Foundry resource (kind `AIServices`, same API; see [docs](docs/southeast-asia-ai-services.md#point-the-gateway-at-a-foundry-resource)) | `cs-tst-3471ad` |
+| `LANGUAGE_ACCOUNT`, `LANGUAGE_RESOURCE_GROUP` | Azure AI Language for the agents' PII check, a Language account or a Foundry resource (kind `AIServices`, same API) (optional; fragment `agent-pii`, named value `pii-language-endpoint`, `none` without it: agents can then use regex patterns only). Southeast Asia, so checked text stays in the region (`gateway/test-setup/5-language-pii.sh`) | `lang-dev-3471ad` |
 | `APP_INSIGHTS_NAME`, `APP_INSIGHTS_RESOURCE_GROUP` | gateway telemetry and token metrics (optional) | `aiazrgtstmodelnpr013471ad` |
 | `PORTAL_ANONYMOUS` | products visible in the portal without sign-in | `false` |
 | `APIM_IDENTITY_CLIENT_ID` | optional: client ID of a **user-assigned** identity attached to APIM, which APIM then uses for its calls (Foundry models and agents, Content Safety, tool backends), named value `apim-identity-client-id`. Empty: APIM's **system-assigned** identity (named value `systemAssigned`). Removing it switches back | empty (dev: `id-apim-agents-3471ad` is created and attached, not switched on yet) |
@@ -119,8 +119,8 @@ folders under `gateway/foundry-accounts/` (`account.yaml`). The project reposito
 | | Role `agents.all` | the agent app (Entra) | the agent pipeline's smoke tests call every agent (`scripts/setup_agents_app.py`); no Entra rights |
 | APIM managed identity (runtime): system-assigned, or the user-assigned one in `APIM_IDENTITY_CLIENT_ID` | **Foundry User** | each hosting account and the agent account | call the models and the agents |
 | | **Foundry Agent User Identity Impersonation** (custom) | the agent account | pass the caller's identity to hosted agents |
-| | **Cognitive Services User** | the Content Safety account | prompt checks |
-| | **Cognitive Services User** | the Language account (if any) | PII checks (`agent-pii`) |
+| | **Cognitive Services User** (or **Foundry User**: same data permissions) | the Content Safety account, or the Foundry resource used for it | prompt checks |
+| | **Cognitive Services User** (or **Foundry User**) | the Language account (if any), or the Foundry resource used for it | PII checks (`agent-pii`) |
 | Platform engineer (platform stack) | Owner, or Contributor + Role Based Access Control Administrator | the platform resource group | create resources and role assignments |
 
 ### APIM's identity: system-assigned or user-assigned
@@ -410,9 +410,9 @@ fragment must be deployed (merged and applied) before a template that includes i
 
 ## Content safety
 
-> **Southeast Asia:** which of Content Safety, Prompt Shields, Foundry guardrails and Language PII work there, called
-> directly or only inside Foundry, with Microsoft's documentation and our own test (which disagrees with it for
-> Content Safety): [docs/southeast-asia-ai-services.md](docs/southeast-asia-ai-services.md).
+> **Southeast Asia, and using a Foundry resource:** Content Safety, Prompt Shields, Foundry guardrails and Language
+> PII there (called directly or only inside Foundry), pointing both checks at a Foundry resource's endpoint, data
+> residency and our verification: [docs/southeast-asia-ai-services.md](docs/southeast-asia-ai-services.md).
 
 Every prompt sent to a platform model is checked by **Azure AI Content Safety at the gateway**, before it reaches
 the model. This covers agent calls of every project and the evaluation gate's judge, because all of them reach models

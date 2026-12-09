@@ -79,7 +79,7 @@ resource "azapi_resource" "content_safety_backend" {
     properties = {
       url         = data.azurerm_cognitive_account.content_safety.endpoint
       protocol    = "http"
-      description = "Azure AI Content Safety ${data.azurerm_cognitive_account.content_safety.name}, for the model-content-safety policy fragment"
+      description = "Content Safety API of ${data.azurerm_cognitive_account.content_safety.name} (${data.azurerm_cognitive_account.content_safety.kind}), for the model-content-safety policy fragment"
       # Same identity as the policies: clientId of a user-assigned identity, or null for the system-assigned one.
       # Always set (null, not left out): azapi ignores properties missing from the body, so leaving clientId out
       # would keep a user-assigned identity after switching back.
