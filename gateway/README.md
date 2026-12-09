@@ -243,6 +243,9 @@ or over-limit calls cost no check) and `agent-pii-outbound` in outbound.
 | Failure | the Language call fails, a pattern times out, or the text is too long: the agent's `on_unavailable` decides, `block` (`503 pii_check_unavailable` / `413 pii_check_too_large`, default) or `allow` (regex findings still apply). `detect` never refuses |
 | Headers | `x-pii-detected` (categories and counts, e.g. `Email:1,THMobile:2`, or `none`; never values), `x-pii-check` (`ok`, `regex-only`, `language-unavailable`, `too-large`, `not-checked`, `error`) |
 
+Account: a Language account (dev: `lang-dev-3471ad`, Southeast Asia) or a Foundry resource (kind `AIServices`, same
+API), from `LANGUAGE_ACCOUNT`. See [docs/southeast-asia-ai-services.md](../docs/southeast-asia-ai-services.md).
+
 Not checked: the agent's answers, and text that reaches the model another way (tool results, toolboxes, knowledge).
 Gateway telemetry logs no bodies, so the values the check sees aren't logged either.
 

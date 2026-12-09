@@ -135,7 +135,7 @@ run "requires_a_content_safety_account" {
   override_data {
     target = data.azurerm_cognitive_account.content_safety
     values = {
-      kind     = "AIServices" # gateway.content_safety names an account that is not Content Safety
+      kind     = "TextAnalytics" # CONTENT_SAFETY_ACCOUNT names a Language account: no Content Safety API
       endpoint = "https://other.cognitiveservices.azure.com/"
     }
   }
@@ -289,4 +289,33 @@ run "pii_language_account_must_be_language" {
   }
 
   expect_failures = [data.azurerm_cognitive_account.language]
+}
+
+run "content_safety_and_language_on_a_foundry_resource" {
+  command = plan
+
+  variables {
+    content_safety_account        = "aif-sea-platform"
+    content_safety_resource_group = "rg-platform-sea"
+    language_account              = "aif-sea-platform"
+    language_resource_group       = "rg-platform-sea"
+  }
+
+  override_data {
+    target = data.azurerm_cognitive_account.content_safety
+    values = { kind = "AIServices", name = "aif-sea-platform", endpoint = "https://aif-sea-platform.cognitiveservices.azure.com/" }
+  }
+  override_data {
+    target = data.azurerm_cognitive_account.language[0]
+    values = { kind = "AIServices", endpoint = "https://aif-sea-platform.cognitiveservices.azure.com/" }
+  }
+
+  assert {
+    condition     = azapi_resource.content_safety_backend.body.properties.url == "https://aif-sea-platform.cognitiveservices.azure.com/" && azapi_resource.content_safety_backend.body.properties.credentials.managedIdentity.resource == "https://cognitiveservices.azure.com"
+    error_message = "The content-safety backend should point at the Foundry resource's endpoint, with APIM's managed identity."
+  }
+  assert {
+    condition     = azurerm_api_management_named_value.pii_language_endpoint.value == "https://aif-sea-platform.cognitiveservices.azure.com"
+    error_message = "pii-language-endpoint should be the Foundry resource's endpoint without the trailing slash."
+  }
 }
