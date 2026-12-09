@@ -320,6 +320,7 @@ See [Shared policy](#shared-policy-policy-fragments), [Kill switches](#kill-swit
 | `scripts/release_plan.py` | which stages run and whether each pipeline has a change (their `plan` job) |
 | `scripts/set_github_environment.sh`, `gateway/scripts/platform_env.py` | setting an environment's GitHub variables; reading them |
 | `scripts/setup_agents_app.py` | one-time Entra setup of an environment's agent app (tenant admin) |
+| `docs/southeast-asia-ai-services.md` | Content Safety, Foundry guardrails and Language (PII) in Southeast Asia: documentation, our test, options |
 
 ## Shared policy (policy fragments)
 
@@ -408,6 +409,10 @@ A fragment change has no evaluation gate and reaches every project at once: revi
 fragment must be deployed (merged and applied) before a template that includes it is merged.
 
 ## Content safety
+
+> **Southeast Asia:** which of Content Safety, Prompt Shields, Foundry guardrails and Language PII work there, called
+> directly or only inside Foundry, with Microsoft's documentation and our own test (which disagrees with it for
+> Content Safety): [docs/southeast-asia-ai-services.md](docs/southeast-asia-ai-services.md).
 
 Every prompt sent to a platform model is checked by **Azure AI Content Safety at the gateway**, before it reaches
 the model. This covers agent calls of every project and the evaluation gate's judge, because all of them reach models
