@@ -19,7 +19,7 @@ ServiceNow (request, approvals) ──► issue, label intake ──► intake s
 | Stage | Workflow | What it does |
 |---|---|---|
 | intake | `model-intake.yml` | checks the request (`scripts/intake.py`); complete: writes `gateway/foundry-accounts/<account>/models/<model>/` (model.yaml, docs.md, tests.yaml) on branch `intake/<n>-<model>` and opens the pull request (label `onboarding:in-review`). Not complete: one comment says what to fix (label `onboarding:needs-info`) |
-| deployment | `model-stage-deployment.yml` | after the merge: follows the `model-platform-deployment` run of the merged commit and posts the result on the request (`onboarding:deployed` or `onboarding:deployment-failed`). It deploys nothing itself |
+| deployment | `model-stage-deployment.yml` | after the merge: follows the `model-platform-deployment` run of the merged commit and posts the result on the request (`onboarding:deployed`, and the request closes, or `onboarding:deployment-failed`, and it stays open). It deploys nothing itself |
 
 `model-pipeline.yml` is the parent: it decides which stages an event runs and calls them. Later stages (such as
 evaluation) are added there as jobs, without changing these.
@@ -28,8 +28,8 @@ ServiceNow reads the issue's labels to follow the request; nothing here calls Se
 
 ## The request ServiceNow creates
 
-- Title `Onboard model: <model name>`, label `intake`. Only an account with write access to this repository can set the
-  label, and an issue without it is ignored.
+- Title `Onboard model: <model name>`, label `intake`. Created by ServiceNow's own GitHub
+  account: an issue anyone else creates is refused, also when the pipeline is run by hand.
 - Body: for each answer a line `### <heading>`, then the value. The headings are the contract with ServiceNow.
 
 | Heading | In the model's files |
@@ -41,10 +41,14 @@ ServiceNow reads the issue's labels to follow the request; nothing here calls Se
 | Model owner | `owner` |
 | Business use case, intended use and limitations | `docs.md` (the catalog summary is its first paragraph) |
 | ServiceNow request (`RITM...`) | `model.yaml` (comment), `docs.md`, the commit and the pull request |
-| Onboarding path, Region, Data classification (optional) | the pull request only |
+| Region (optional with one hosting region) | the hosting account: the model's folder is written there |
+| Onboarding path, Data classification (optional) | the pull request only |
 
-The hosting account is the account in `gateway/foundry-accounts/` with `environment: dev` that hosts the OpenAI format.
-Content safety is `Microsoft.DefaultV2`; the smoke test is the standard one ("Reply with the single word OK.").
+The hosting account is the account in `gateway/foundry-accounts/` with `environment: dev` that hosts the OpenAI format, in
+the requested region. A region without an account waits: a comment on the request says so, the platform team adds the account
+(`gateway/README.md`) and runs `model-intake` again. The pipeline never uses another region instead.
+The deployment is Global Standard: prompts may be processed in any Azure region that hosts the model, and the pull request
+says so. Content safety is `Microsoft.DefaultV2`; the smoke test is the standard one ("Reply with the single word OK.").
 
 Headings: `Model name`, `Model version`, `Requesting project(s)`, `Capacity requested (thousand tokens per minute)`,
 `Model owner`, `Business use case`, `Intended use and limitations`, `ServiceNow request`. All are required. `Display name`
@@ -53,7 +57,8 @@ already on the platform can be onboarded a second time; both share the subscript
 
 The intake asks for a correction when it finds: no ServiceNow request number, a heading given twice, a model type other
 than chat (such as embedding), an empty field, a model name the gateway can't use, a version alias such as `latest`, a
-name already on the platform, a capacity that isn't a whole number, and an owner that isn't a GitHub user name.
+name already on the platform, a capacity that isn't a whole number, an owner that isn't a GitHub user name, and no region
+when the hosting accounts are in more than one.
 
 The number shows where the request comes from; the pipeline doesn't look it up in ServiceNow. The reviewer can.
 
@@ -62,7 +67,7 @@ The number shows where the request comes from; the pipeline doesn't look it up i
 What was approved (model, version, projects, capacity and the texts) is changed in ServiceNow and approved again there.
 ServiceNow then updates the same issue, and the same pull request follows; a new display name (or model name, without one) gets a new pull request.
 Edits count only when ServiceNow's own GitHub account makes them, so that account must not be a person's. A text someone
-else edited starts nothing and is not used. Until the variable is set, no edit is accepted. Once the pull request is
+else edited starts nothing and is not used. Until the variable is set, no request is accepted. Once the pull request is
 merged, a change is a new request.
 
 Technical corrections that don't change what was approved are made on the pull request's branch. A later update from

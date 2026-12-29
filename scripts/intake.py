@@ -6,7 +6,7 @@
 
 ServiceNow writes each answer as "### <label>" followed by its value ("_No response_" when empty); a heading this stage
 doesn't use is ignored. errors are for the requester (corrected in ServiceNow); setup_error is for the platform team. The model is a
-Foundry catalog chat model (OpenAI format), deployed in the environment's hosting account: the account in
+Foundry catalog chat model (OpenAI format), deployed in the hosting account of the requested region: an account in
 gateway/foundry-accounts/ with environment dev (INTAKE_ENVIRONMENT) that hosts the OpenAI format. The pull request this
 request opens is reviewed as any change; merged, model-platform-deployment deploys it.
 """
@@ -36,7 +36,7 @@ LABELS = {
 OPTIONAL = {
     # The name projects and agents use, and the deployment's name in Azure. Empty: the model name.
     "Display name": "display_name",
-    # Shown to the reviewers when ServiceNow sends them; nothing in the model's files depends on them.
+    # Shown to the reviewers when ServiceNow sends them; the region decides the hosting account.
     "Onboarding path": "path",
     "Region": "region",
     "Data classification": "classification",
@@ -83,18 +83,39 @@ def load(path):
         return yaml.safe_load(fh) or {}
 
 
-def hosting_account():
-    """The environment's account that hosts the OpenAI format: (folder name, error)."""
-    found = []
+def region_key(region):
+    """"East US 2" and "eastus2" are the same region."""
+    return re.sub(r"[^a-z0-9]", "", str(region or "").lower())
+
+
+def hosting_accounts():
+    """The environment's accounts that host the OpenAI format: folder name -> region."""
+    found = {}
     for f in sorted(glob.glob(os.path.join(ACCOUNTS, "*", "account.yaml"))):
         a = load(f)
         if a.get("environment") == ENVIRONMENT and "OpenAI" in (a.get("formats") or []):
-            found.append(os.path.basename(os.path.dirname(f)))
-    if len(found) == 1:
-        return found[0], None
+            found[os.path.basename(os.path.dirname(f))] = str(a.get("region") or "")
+    return found
+
+
+def hosting_account(region):
+    """The account the model is deployed in: (folder name, error for the requester, error for the platform team). An
+    account is in one region, so a request approved for a region goes to the account there and to no other."""
+    found = hosting_accounts()
     if not found:
-        return None, f"No hosting account in gateway/foundry-accounts/ has environment {ENVIRONMENT} and the OpenAI format."
-    return None, f"More than one {ENVIRONMENT} hosting account hosts OpenAI ({', '.join(found)}): the platform team chooses."
+        return None, None, f"No hosting account in gateway/foundry-accounts/ has environment {ENVIRONMENT} and the OpenAI format."
+    if region:
+        there = [n for n, r in found.items() if region_key(r) == region_key(region)]
+        if not there:
+            return None, None, (f"There is no {ENVIRONMENT} hosting account in `{' '.join(region.split())}` yet (there is in: "
+                                f"{', '.join(sorted(set(found.values())))}). The platform team adds one first, see gateway/README.md.")
+    else:
+        there = list(found)
+        if len(set(map(region_key, found.values()))) > 1:
+            return None, f"**Region** is empty: models are hosted in {', '.join(sorted(set(found.values())))}.", None
+    if len(there) > 1:
+        return None, None, f"More than one {ENVIRONMENT} hosting account fits ({', '.join(there)}): the platform team chooses."
+    return there[0], None, None
 
 
 def projects_of(fields):
@@ -137,7 +158,9 @@ def check(fields):
     bad = [p for p in projects_of(fields) if not PROJECT_RE.match(p)]
     if bad:
         errors.append(f"**Requesting project(s)**: {', '.join(bad)}: lowercase letters, digits and hyphens, separated by commas.")
-    account, err = hosting_account()
+    account, region_error, err = hosting_account(fields.get("region", ""))
+    if region_error:
+        errors.append(region_error)
     return {"complete": not errors and not err, "errors": errors, "setup_error": err, "model": gateway_name, "catalog_model": name,
             "account": account, "fields": fields}
 
@@ -187,8 +210,9 @@ def render(fields, out):
 def summary(fields):
     r = check(fields)
     issue = os.environ.get("ISSUE_NUMBER", "")
-    optional = "".join(f"| {label} | {' '.join(fields[key].split())} |\n" for label, key in OPTIONAL.items()
-                       if key in ("path", "region", "classification") and fields.get(key))
+    # What ServiceNow didn't send is said, so the reviewers don't take it as approved.
+    optional = "".join(f"| {label} | {' '.join(fields.get(key, '').split()) or '**not stated in the request**'} |\n"
+                       for label, key in OPTIONAL.items() if key in ("path", "region", "classification"))
     cap = int(fields.get("capacity", "0").replace(",", "").strip() or 0)
     return f"""## Onboard model {r['model']}
 
@@ -199,8 +223,9 @@ gateway (model-platform-deployment).
 |---|---|
 | Display name | `{r['model']}` (the name projects and agents use, and the deployment's name) |
 | Model | `{r['catalog_model']}`, version `{fields.get('model_version', '').strip()}` (Foundry catalog, OpenAI format) |
-| Hosting account | `{r['account']}` |
+| Hosting account | `{r['account']}`, region `{hosting_accounts()[r['account']]}` |
 | Deployment | GlobalStandard, {cap * 1000:,} tokens per minute, version pinned (no automatic upgrade) |
+| Data processing | Global Standard: prompts and responses may be processed in any Azure region that hosts the model; data at rest stays in the account's geography |
 | Content safety | Microsoft.DefaultV2 |
 | Owner | @{fields.get('owner', '').strip().lstrip('@')} |
 | Requesting projects | {', '.join(projects_of(fields))} |
@@ -212,7 +237,7 @@ on this pull request shows only this model being added. The business approval is
 review. The files were written from the approved request: what was asked for (names, version, capacity, projects) is
 changed in ServiceNow, and this pull request follows once that is approved again.
 
-Closes #{issue}
+Onboarding request: #{issue} (it closes once the model is deployed)
 """
 
 
